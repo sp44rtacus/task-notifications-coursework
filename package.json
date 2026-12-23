@@ -1,0 +1,26 @@
+{
+  "name": "task-notifications-coursework",
+  "version": "1.0.0",
+  "description": "Веб-приложение системы управления задачами с интегрированным модулем уведомлений (Email, Web Push, In-App WebSocket)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "task-manager",
+    "notifications",
+    "websocket",
+    "message-queue",
+    "express",
+    "sqlite"
+  ],
+  "author": "Студент (Курсовая работа)",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "nodemailer": "^6.10.0",
+    "ws": "^8.18.0"
+  }
+}
