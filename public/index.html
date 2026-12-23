@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow Notify — Система управления задачами</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo">TF</span>
+      <div>
+        <h1>TaskFlow Notify</h1>
+        <small>Таск-менеджер с интегрированным модулем уведомлений</small>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="ws-badge" id="wsStatus" title="Статус WebSocket">
+        <span class="dot"></span>
+        <span>WS: подключение...</span>
+      </div>
+
+      <label class="user-switcher">
+        <span>Активный пользователь:</span>
+        <select id="activeUserSelect"></select>
+      </label>
+
+      <div class="bell-wrapper">
+        <button id="bellBtn" class="icon-btn" title="Уведомления">
+          🔔 <span id="unreadBadge" class="badge hidden">0</span>
+        </button>
+        <div id="notifDropdown" class="notif-dropdown hidden">
+          <div class="notif-header">
+            <strong>Уведомления</strong>
+            <button id="readAllBtn" class="link-btn">Прочитать все</button>
+          </div>
+          <div id="notifList" class="notif-list"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="tasks">Доска задач</button>
+    <button class="tab-btn" data-tab="notifications">Модуль уведомлений (Очередь, Email, Настройки)</button>
+  </nav>
+
+  <main class="container">
+    <!-- Вкладка задач -->
+    <section id="tab-tasks" class="tab-panel active">
+      <div class="panel-grid">
+        <aside class="card form-card">
+          <h2>Новая задача</h2>
+          <form id="createTaskForm">
+            <label>
+              Заголовок *
+              <input type="text" id="taskTitle" required placeholder="Например: Настроить WebSocket" />
+            </label>
+            <label>
+              Описание
+              <textarea id="taskDesc" rows="3" placeholder="Детали задачи..."></textarea>
+            </label>
+            <div class="row-2">
+              <label>
+                Приоритет
+                <select id="taskPriority">
+                  <option value="low">Низкий</option>
+                  <option value="medium" selected>Средний</option>
+                  <option value="high">Высокий</option>
+                </select>
+              </label>
+              <label>
+                Исполнитель
+                <select id="taskAssignee"></select>
+              </label>
+            </div>
+            <label>
+              Срок выполнения (дедлайн)
+              <input type="datetime-local" id="taskDueDate" />
+            </label>
+            <button type="submit" class="btn-primary">Создать задачу</button>
+          </form>
+
+          <hr class="divider" />
+          <div class="deadline-box">
+            <p class="muted">Проверка приближающихся дедлайнов (&lt; 24 ч):</p>
+            <button id="checkDeadlinesBtn" class="btn-secondary">Проверить дедлайны сейчас</button>
+          </div>
+        </aside>
+
+        <section class="board-area">
+          <div class="board-toolbar">
+            <h2>Задачи команды</h2>
+            <div class="filters">
+              <select id="filterStatus">
+                <option value="">Все статусы</option>
+                <option value="todo">К выполнению</option>
+                <option value="in_progress">В работе</option>
+                <option value="done">Выполнено</option>
+              </select>
+              <select id="filterAssignee">
+                <option value="">Все исполнители</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="tasksGrid" class="tasks-grid"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Вкладка модуля уведомлений -->
+    <section id="tab-notifications" class="tab-panel">
+      <div class="notify-layout">
+        <div class="card">
+          <h2>Настройки каналов (для текущего пользователя)</h2>
+          <form id="prefsForm" class="prefs-form">
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefInApp" />
+              <span>Внутрисистемные уведомления (In-App / WebSocket)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefEmail" />
+              <span>Email-уведомления (SMTP / Outbox)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefPush" />
+              <span>Web Push уведомления (Браузер)</span>
+            </label>
+            <label>
+              Email-адрес для доставки
+              <input type="email" id="prefEmailAddress" required />
+              <small class="muted">Подсказка для теста: <code>retry@test.local</code> (сбой + авто-повтор), <code>fail@test.local</code> (отказ)</small>
+            </label>
+            <div class="row-actions">
+              <button type="submit" class="btn-primary">Сохранить настройки</button>
+              <button type="button" id="enablePushBtn" class="btn-secondary">Разрешить Web Push</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Очередь сообщений (notification_jobs)</h2>
+            <button id="refreshMonitorBtn" class="btn-secondary btn-sm">Обновить</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Канал</th>
+                  <th>Событие</th>
+                  <th>Статус</th>
+                  <th>Попытки</th>
+                  <th>Ошибка</th>
+                </tr>
+              </thead>
+              <tbody id="jobsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card full-width">
+          <h2>Журнал отправленных Email (email_outbox)</h2>
+          <div id="emailsList" class="emails-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
