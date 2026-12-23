@@ -7,6 +7,7 @@ class NotificationQueue {
     this.retryDelayMs = options.retryDelayMs || 500;
     this.timer = null;
     this.isProcessing = false;
+    this.stopped = false;
   }
 
   enqueue({ userId, taskId = null, eventType, channel, payload, maxAttempts = 3 }) {
@@ -39,10 +40,13 @@ class NotificationQueue {
   }
 
   start() {
+    this.stopped = false;
     if (this.timer) return;
     this.timer = setInterval(() => {
       this.processPendingJobs().catch((err) => {
-        console.error('[NotificationQueue] Worker error:', err);
+        if (!this.stopped) {
+          console.error('[NotificationQueue] Worker error:', err);
+        }
       });
     }, this.pollIntervalMs);
     if (typeof this.timer.unref === 'function') {
@@ -51,6 +55,7 @@ class NotificationQueue {
   }
 
   stop() {
+    this.stopped = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -58,7 +63,7 @@ class NotificationQueue {
   }
 
   async processPendingJobs() {
-    if (this.isProcessing) return 0;
+    if (this.isProcessing || this.stopped) return 0;
     this.isProcessing = true;
     let processed = 0;
 
@@ -74,13 +79,16 @@ class NotificationQueue {
         .all(nowMs);
 
       for (const job of jobs) {
+        if (this.stopped) break;
         await this._processSingleJob(job);
         processed++;
       }
 
-      if (processed > 0) {
+      if (processed > 0 && !this.stopped) {
         this._notifyQueueUpdate();
       }
+    } catch (err) {
+      if (!this.stopped) throw err;
     } finally {
       this.isProcessing = false;
     }
@@ -89,6 +97,7 @@ class NotificationQueue {
   }
 
   async _processSingleJob(job) {
+    if (this.stopped) return;
     const nowIso = new Date().toISOString();
     this.db
       .prepare(`UPDATE notification_jobs SET status = 'processing', updatedAt = ? WHERE id = ?`)
@@ -96,6 +105,7 @@ class NotificationQueue {
 
     const adapter = this.channels[job.channel];
     if (!adapter) {
+      if (this.stopped) return;
       this.db
         .prepare(
           `UPDATE notification_jobs
@@ -109,6 +119,7 @@ class NotificationQueue {
     try {
       const payload = JSON.parse(job.payload);
       await adapter.send(job, payload);
+      if (this.stopped) return;
 
       this.db
         .prepare(
@@ -118,6 +129,7 @@ class NotificationQueue {
         )
         .run(new Date().toISOString(), job.id);
     } catch (err) {
+      if (this.stopped) return;
       const nextAttempt = job.attempts + 1;
       const shouldRetry = nextAttempt < job.maxAttempts;
       const nextStatus = shouldRetry ? 'pending' : 'failed';
