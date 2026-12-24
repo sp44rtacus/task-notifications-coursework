@@ -13,6 +13,22 @@ IMG = DOCS / "images"
 DOC_CODE = "НЭК.ИСП-431.09.02.07.09.КР ПЗ"
 
 
+def add_field(run, field_name):
+    fldChar1 = OxmlElement("w:fldChar")
+    fldChar1.set(qn("w:fldCharType"), "begin")
+    instrText = OxmlElement("w:instrText")
+    instrText.set(qn("xml:space"), "preserve")
+    instrText.text = field_name
+    fldChar2 = OxmlElement("w:fldChar")
+    fldChar2.set(qn("w:fldCharType"), "separate")
+    fldChar3 = OxmlElement("w:fldChar")
+    fldChar3.set(qn("w:fldCharType"), "end")
+    run._r.append(fldChar1)
+    run._r.append(instrText)
+    run._r.append(fldChar2)
+    run._r.append(fldChar3)
+
+
 def add_gost_background_and_footer(section):
     section.different_first_page_header_footer = True
 
