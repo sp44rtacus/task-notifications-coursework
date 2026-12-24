@@ -13,89 +13,57 @@ IMG = DOCS / "images"
 DOC_CODE = "НЭК.ИСП-431.09.02.07.09.КР ПЗ"
 
 
-def add_page_borders(section):
-    sectPr = section._sectPr
-    pgBorders = parse_xml(
-        f'<w:pgBorders {nsdecls("w")} w:offsetFrom="page">'
-        '  <w:top w:val="single" w:sz="12" w:space="12" w:color="000000"/>'
-        '  <w:left w:val="single" w:sz="12" w:space="18" w:color="000000"/>'
-        '  <w:bottom w:val="single" w:sz="12" w:space="12" w:color="000000"/>'
-        '  <w:right w:val="single" w:sz="12" w:space="12" w:color="000000"/>'
-        '</w:pgBorders>'
-    )
-    sectPr.append(pgBorders)
-
-
-def add_field(run, field_name):
-    fldChar1 = OxmlElement("w:fldChar")
-    fldChar1.set(qn("w:fldCharType"), "begin")
-    instrText = OxmlElement("w:instrText")
-    instrText.set(qn("xml:space"), "preserve")
-    instrText.text = field_name
-    fldChar2 = OxmlElement("w:fldChar")
-    fldChar2.set(qn("w:fldCharType"), "separate")
-    fldChar3 = OxmlElement("w:fldChar")
-    fldChar3.set(qn("w:fldCharType"), "end")
-    run._r.append(fldChar1)
-    run._r.append(instrText)
-    run._r.append(fldChar2)
-    run._r.append(fldChar3)
-
-
-def add_eskd_footer(section):
+def add_gost_background_and_footer(section):
     section.different_first_page_header_footer = True
+
+    # 1. Вставляем gost_frame_a4.png (210x297 мм) в header как фоновую картинку страницы (behindDoc="1")
+    header = section.header
+    hp = header.paragraphs[0]
+    hp.paragraph_format.space_before = Pt(0)
+    hp.paragraph_format.space_after = Pt(0)
+
+    frame_path = IMG / "gost_frame_a4.png"
+    if frame_path.exists():
+        run = hp.add_run()
+        inline = run.add_picture(str(frame_path), width=Mm(210), height=Mm(297))
+        # Превращаем wp:inline в wp:anchor с relativeFrom="page" и behindDoc="1"
+        inline_el = inline._inline
+        graphic = inline_el.find(qn("a:graphic"))
+        docPr = inline_el.find(qn("wp:docPr"))
+        extent = inline_el.find(qn("wp:extent"))
+        cx = extent.get("cx")
+        cy = extent.get("cy")
+        docPr_id = docPr.get("id")
+        docPr_name = docPr.get("name")
+
+        anchor_xml = (
+            f'<wp:anchor {nsdecls("wp", "a", "r")} distT="0" distB="0" distL="0" distR="0" '
+            f'simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">'
+            f'<wp:simplePos x="0" y="0"/>'
+            f'<wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>'
+            f'<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/>'
+            f'<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            f'<wp:wrapNone/>'
+            f'<wp:docPr id="{docPr_id}" name="{docPr_name}"/>'
+            f'<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            f'</wp:anchor>'
+        )
+        anchor_el = parse_xml(anchor_xml)
+        anchor_el.append(graphic)
+        inline_el.getparent().replace(inline_el, anchor_el)
+
+    # 2. В footer выводим только номер листа ровно в правую нижнюю ячейку штампа "Лист"
     footer = section.footer
-    # Очищаем пустой абзац
-    p0 = footer.paragraphs[0]
-    p0.paragraph_format.space_before = Pt(0)
-    p0.paragraph_format.space_after = Pt(0)
-
-    tbl = footer.add_table(rows=2, cols=6, width=Mm(170))
-    tbl.style = "Table Grid"
-    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-
-    widths = [Mm(15), Mm(15), Mm(25), Mm(75), Mm(20), Mm(20)]
-    for row in tbl.rows:
-        for idx, w in enumerate(widths):
-            row.cells[idx].width = w
-
-    # Объединяем ячейку шифра (cols 3..4 в 0-й строке)
-    c_code = tbl.rows[0].cells[3].merge(tbl.rows[1].cells[3])
-    p_code = c_code.paragraphs[0]
-    p_code.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_code = p_code.add_run(DOC_CODE)
-    r_code.font.name = "Times New Roman"
-    r_code.font.size = Pt(11)
-    r_code.bold = True
-
-    c_list_lbl = tbl.rows[0].cells[5]
-    p_lbl = c_list_lbl.paragraphs[0]
-    p_lbl.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_lbl = p_lbl.add_run("Лист")
-    r_lbl.font.name = "Times New Roman"
-    r_lbl.font.size = Pt(9)
-
-    c_list_num = tbl.rows[1].cells[5]
-    p_num = c_list_num.paragraphs[0]
-    p_num.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_num = p_num.add_run()
+    fp = footer.paragraphs[0]
+    fp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    fp.paragraph_format.space_before = Pt(0)
+    fp.paragraph_format.space_after = Pt(0)
+    fp.paragraph_format.right_indent = Mm(-1.5)
+    r_num = fp.add_run()
     r_num.font.name = "Times New Roman"
     r_num.font.size = Pt(11)
     add_field(r_num, "PAGE")
-
-    labels = ["Изм.", "Лист", "№ докум.", "", "Подп.", ""]
-    for i in [0, 1, 2, 4]:
-        p = tbl.rows[1].cells[i].paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = p.add_run(labels[i])
-        r.font.name = "Times New Roman"
-        r.font.size = Pt(8)
-
-    p_g = tbl.rows[0].cells[4].paragraphs[0]
-    p_g.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    rg = p_g.add_run("ГБПОУ НСО «НЭК»")
-    rg.font.name = "Times New Roman"
-    rg.font.size = Pt(8)
 
 
 def create_doc():
@@ -103,14 +71,14 @@ def create_doc():
     sec = doc.sections[0]
     sec.page_width = Mm(210)
     sec.page_height = Mm(297)
-    sec.top_margin = Mm(18)
-    sec.bottom_margin = Mm(32)  # запас под ЕСКД-штамп
-    sec.left_margin = Mm(25)
-    sec.right_margin = Mm(15)
-    sec.footer_distance = Mm(10)
+    sec.top_margin = Mm(12)
+    sec.bottom_margin = Mm(26)  # чётко над штампом ЕСКД (20 мм от низа)
+    sec.left_margin = Mm(25)    # 5 мм от левой линии рамки (20 мм)
+    sec.right_margin = Mm(10)   # 5 мм от правой линии рамки (5 мм)
+    sec.header_distance = Mm(0)
+    sec.footer_distance = Mm(6.8)
 
-    add_page_borders(sec)
-    add_eskd_footer(sec)
+    add_gost_background_and_footer(sec)
 
     style = doc.styles["Normal"]
     style.font.name = "Times New Roman"
@@ -406,9 +374,12 @@ def build():
     # ==================== РАЗДЕЛ 4 ====================
     h1(doc, "РАЗДЕЛ 4. РАЗРАБОТКА, ОТЛАДКА И ТЕСТИРОВАНИЕ ВЕБ-ПРИЛОЖЕНИЯ")
     h2(doc, "4.1 Реализация веб-приложения и модуля уведомлений")
-    p_text(doc, "Серверная логика разделена на изолированные модули: src/db/database.js (инициализация SQLite), src/events/eventBus.js (шина событий), src/services/taskService.js (CRUD задач и проверка дедлайнов), src/notifications/notificationQueue.js (воркер очереди и Retry), src/ws/wsGateway.js (WebSocket-шлюз) и src/routes/api.js (REST API). На рисунке 4.1 приведён ключевой фрагмент обработки очереди и повторных попыток.")
-    add_figure(doc, "fig_4_1_code_queue.png", "Рисунок 4.1 — Реализация обработчика очереди и Retry (notificationQueue.js)")
-    add_figure(doc, "fig_4_2_code_ws.png", "Рисунок 4.2 — Адресная доставка уведомлений по WebSocket (wsGateway.js)")
+    p_text(doc, "Серверная логика разделена на изолированные модули: src/db/database.js (инициализация SQLite), src/events/eventBus.js (шина событий), src/services/taskService.js (CRUD задач и проверка дедлайнов), src/notifications/notificationQueue.js (воркер очереди и Retry), src/ws/wsGateway.js (WebSocket-шлюз) и src/routes/api.js (REST API).")
+    p_text(doc, "На рисунке 4.1 представлен скриншот работающей доски задач с открытым центром уведомлений и активным WebSocket-подключением. На рисунке 4.2 показан интерфейс модуля уведомлений с настройками каналов, таблицей очереди notification_jobs и журналом исходящих писем email_outbox.")
+    add_figure(doc, "fig_4_4_ui_board.png", "Рисунок 4.1 — Главный экран: доска задач и центр уведомлений (WebSocket)")
+    add_figure(doc, "fig_4_6_ui_module.png", "Рисунок 4.2 — Модуль уведомлений: настройки каналов, очередь и Email Outbox")
+    add_figure(doc, "fig_4_1_code_queue.png", "Рисунок 4.3 — Реализация обработчика очереди и Retry (notificationQueue.js)")
+    add_figure(doc, "fig_4_2_code_ws.png", "Рисунок 4.4 — Адресная доставка уведомлений по WebSocket (wsGateway.js)")
 
     h2(doc, "4.2 Обзор входных и выходных данных")
     p_text(doc, "Входными данными являются JSON-запросы REST API (параметры задачи, идентификаторы исполнителей, пользовательские настройки каналов inApp, email, push и emailAddress). Выходными данными выступают HTTP-ответы JSON, WebSocket-фреймы (notification:new, push:dispatch, queue:updated), записи истории в таблице notifications и сформированные письма в таблице email_outbox.")
@@ -421,7 +392,8 @@ def build():
     p_text(doc, "В рамках рефакторинга выполнена декомпозиция каналов доставки на независимые адаптеры с единым интерфейсом send(job, payload). Пакетная выборка заданий из очереди ограничена (LIMIT 20) с фильтрацией по индексу nextRunAt, а соединение с базой данных централизовано через фабрику createApp() с поддержкой :memory: для тестов.")
 
     h2(doc, "4.5 Тестирование ПО")
-    p_text(doc, "Интеграционное тестирование реализовано на базе встроенного модуля node:test (tests/notifications.test.js). Протокол успешного выполнения 6 автоматических тестов представлен ниже и в таблице 4.1:")
+    p_text(doc, "Интеграционное тестирование реализовано на базе встроенного модуля node:test (tests/notifications.test.js). Протокол успешного выполнения 6 автоматических тестов представлен на рисунке 4.5 и в таблице 4.1:")
+    add_figure(doc, "fig_4_3_test_terminal.png", "Рисунок 4.5 — Протокол автоматизированного тестирования (npm test, 6/6 PASS)")
     add_code(doc, """
 ▶ TaskFlow Notify — Интеграционное тестирование модуля уведомлений
   ✔ TC-01: Создание задачи ставит задания в очередь по всем активным каналам и доставляет их (476.84ms)

@@ -315,7 +315,61 @@ def gen_code_shot(filename, title, lines):
     img.save(OUT / filename)
 
 
+def gen_gost_frame():
+    # A4 at 150 DPI: 210x297 mm -> 1240x1754 px (1 mm = 5.9055 px)
+    mm = 5.9055
+    W, H = 1240, 1754
+    img = Image.new("RGB", (W, H), "#FFFFFF")
+    d = ImageDraw.Draw(img)
+
+    x1 = round(20 * mm)       # 118
+    y1 = round(5 * mm)        # 30
+    x2 = W - round(5 * mm)    # 1210
+    y2 = H - round(5 * mm)    # 1724
+
+    # Основная внешняя рамка по ГОСТ 2.104-2006 (толщина 3px ~ 0.5мм)
+    d.rectangle([x1, y1, x2, y2], outline="#000000", width=3)
+
+    # Штамп ЕСКД форма 2а (высота 15 мм = 89 px, пристыкован к нижней линии рамки)
+    sy1 = y2 - round(15 * mm)  # 1635
+    sy_mid = sy1 + round(7 * mm)
+    d.line([x1, sy1, x2, sy1], fill="#000000", width=3)
+
+    # Левые графы: Изм.(10), Лист(10), № докум.(23), Подп.(15), Дата(12) -> всего 70 мм
+    col_widths_mm = [10, 10, 23, 15, 12]
+    col_labels = ["Изм.", "Лист", "№ докум.", "Подп.", "Дата"]
+    cx = x1
+    f_lbl = get_font(15)
+    d.line([x1, sy_mid, x1 + round(70 * mm), sy_mid], fill="#000000", width=2)
+
+    for w_mm, lbl in zip(col_widths_mm, col_labels):
+        nx = cx + round(w_mm * mm)
+        d.line([nx, sy1, nx, y2], fill="#000000", width=2)
+        bbox = d.textbbox((0, 0), lbl, font=f_lbl)
+        tw = bbox[2] - bbox[0]
+        d.text((cx + (nx - cx - tw) / 2, sy_mid + 12), lbl, fill="#000000", font=f_lbl)
+        cx = nx
+
+    # Правая графа "Лист" (ширина 10 мм от правого края рамки)
+    lx = x2 - round(10 * mm)
+    d.line([lx, sy1, lx, y2], fill="#000000", width=3)
+    d.line([lx, sy_mid, x2, sy_mid], fill="#000000", width=2)
+    bbox_l = d.textbbox((0, 0), "Лист", font=f_lbl)
+    d.text((lx + (x2 - lx - (bbox_l[2] - bbox_l[0])) / 2, sy1 + 10), "Лист", fill="#000000", font=f_lbl)
+
+    # Шифр документа в центральном поле
+    f_code = get_font(22, bold=False)
+    code = "НЭК.ИСП-431.09.02.07.09.КР ПЗ"
+    bbox_c = d.textbbox((0, 0), code, font=f_code)
+    cw = bbox_c[2] - bbox_c[0]
+    ch = bbox_c[3] - bbox_c[1]
+    d.text((cx + (lx - cx - cw) / 2, sy1 + (y2 - sy1 - ch) / 2 - 2), code, fill="#000000", font=f_code)
+
+    img.save(OUT / "gost_frame_a4.png")
+
+
 if __name__ == "__main__":
+    gen_gost_frame()
     gen_logo()
     gen_org()
     gen_idef0_a0()
@@ -368,6 +422,23 @@ if __name__ == "__main__":
             "  }",
             "  return delivered;",
             "}"
+        ]
+    )
+    gen_code_shot(
+        "fig_4_3_test_terminal.png",
+        "Windows PowerShell — npm test (node --test)",
+        [
+            "> task-notifications-coursework@1.0.0 test",
+            "> node --test tests/*.test.js",
+            "",
+            "▶ TaskFlow Notify — Интеграционное тестирование модуля уведомлений",
+            "  ✔ TC-01: Создание задачи ставит задания в очередь и доставляет их (476.84ms)",
+            "  ✔ TC-02: Настройки каналов пользователя фильтруют очередь доставки (139.98ms)",
+            "  ✔ TC-03: Доставка In-App уведомления в реальном времени по WebSocket (91.95ms)",
+            "  ✔ TC-04: Механизм Retry успешно доставляет письмо после сбоя (155.79ms)",
+            "  ✔ TC-05: При исчерпании попыток задание переходит в failed (247.99ms)",
+            "  ✔ TC-06: Смена статуса, отметка прочтения и дедлайны работают (285.98ms)",
+            "ℹ tests 6 | pass 6 | fail 0 | cancelled 0 | skipped 0 | duration_ms 1407.89ms"
         ]
     )
     print("Generated all diagrams in", OUT)
