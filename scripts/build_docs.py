@@ -121,6 +121,93 @@ def build_docx():
     print(f"Saved {out_path}")
 
 
+def build_test_report_docx():
+    doc = Document()
+    style = doc.styles["Normal"]
+    style.font.name = "Times New Roman"
+    style.font.size = Pt(12)
+
+    title = doc.add_heading("ПРОТОКОЛ ТЕСТИРОВАНИЯ И ОТЧЁТ ОБ ОТЛАДКЕ", level=0)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    doc.add_paragraph(
+        "Проект: Веб-приложение системы управления задачами с интегрированным модулем уведомлений («TaskFlow Notify»)\n"
+        "Дата проведения: 24.12.2026 | Среда: Windows, Node.js v24.20.0 (node --test), SQLite (:memory:)"
+    )
+
+    doc.add_heading("1. Тестовые сценарии и протокол тестирования (ПК 2.4)", level=1)
+    table = doc.add_table(rows=1, cols=5)
+    table.style = "Table Grid"
+    headers = ["ID", "Сценарий", "Шаги", "Ожидаемый результат", "Статус"]
+    for i, h in enumerate(headers):
+        table.rows[0].cells[i].text = h
+
+    rows = [
+        ("TC-01", "Доставка по всем каналам", "POST /api/tasks (assigneeId=2)", "3 задания (in_app, email, push) -> sent; запись в notifications и email_outbox", "PASS"),
+        ("TC-02", "Фильтрация по настройкам", "PUT /api/preferences/3 (только inApp), POST /api/tasks", "В очереди создаётся только 1 задание in_app -> sent", "PASS"),
+        ("TC-03", "WebSocket в реальном времени", "Подключение к /ws?userId=2, создание задачи", "Получен WS-фрейм notification:new без перезагрузки", "PASS"),
+        ("TC-04", "Механизм Retry при сбое SMTP", "Email retry@test.local, создание задачи", "1-я попытка сбой, 2-я успешна (attempts=2, status=sent)", "PASS"),
+        ("TC-05", "Отказ после исчерпания попыток", "Email fail@test.local, maxAttempts=3", "После 3 попыток status=failed, заполнено lastError", "PASS"),
+        ("TC-06", "Статусы, read-all и дедлайны", "PATCH статуса, check-deadlines, read-all", "Уведомления доставлены, после read-all unreadCount=0", "PASS"),
+    ]
+    for r in rows:
+        cells = table.add_row().cells
+        for i, val in enumerate(r):
+            cells[i].text = val
+
+    doc.add_paragraph("\nИтог автоматизированного прогона (npm test): всего 6, пройдено 6 (PASS), провалено 0, время ~1.41 с.")
+
+    doc.add_heading("2. Отчёт об отладке средствами среды разработки", level=1)
+    bugs = [
+        ("Дефект #1: Гонка при остановке воркера очереди (ERR_INVALID_STATE: database is not open)",
+         "При завершении теста TC-03 асинхронный цикл processPendingJobs() обращался к уже закрытой БД. "
+         "Исправление: добавлен флаг жизненного цикла stopped в NotificationQueue и защитные проверки перед операциями с БД."),
+        ("Дефект #2: Изоляция WebSocket-подключений по userId",
+         "Для поддержки нескольких вкладок одного пользователя в WsGateway применена структура Map<userId, Set<WebSocket>> с очисткой при закрытии."),
+        ("Дефект #3: Автономная проверка Email-доставки без внешнего SMTP",
+         "В EmailChannel реализован fallback на jsonTransport (nodemailer) с сохранением писем в таблицу email_outbox и просмотром в интерфейсе.")
+    ]
+    for b_title, b_desc in bugs:
+        p = doc.add_paragraph()
+        run = p.add_run(b_title + "\n")
+        run.bold = True
+        p.add_run(b_desc)
+
+    out_path = DOCS / "Протокол_тестирования_и_отчет_об_отладке.docx"
+    doc.save(out_path)
+    print(f"Saved {out_path}")
+
+
+def build_tz_docx():
+    doc = Document()
+    style = doc.styles["Normal"]
+    style.font.name = "Times New Roman"
+    style.font.size = Pt(12)
+
+    title = doc.add_heading("ТЕХНИЧЕСКОЕ ЗАДАНИЕ", level=0)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    sub = doc.add_paragraph(
+        "на разработку и интеграцию модуля уведомлений в веб-приложение системы управления задачами («TaskFlow Notify»)"
+    )
+    sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    sections = [
+        ("1. Общие сведения", "Разработка выполняется в рамках курсовой работы (Тема 9, компетенции ПК 2.1–2.4). Разработчик: [ФИО СТУДЕНТА], группа [ГРУППА]. Руководитель: [ФИО РУКОВОДИТЕЛЯ]."),
+        ("2. Назначение и цели", "Автоматизация учёта задач команды с асинхронным оповещением участников через 3 канала: внутрисистемные (In-App WebSocket), Web Push и Email."),
+        ("3. Функциональные требования", "Подсистема задач: CRUD, статусы (todo/in_progress/done), приоритеты, дедлайны. Модуль уведомлений: очередь сообщений (Producer-Consumer), до 3 попыток доставки (retry), индивидуальные настройки каналов, история и отметка о прочтении."),
+        ("4. Архитектура и API", "REST API (/api/tasks, /api/notifications, /api/preferences, /api/push/subscribe, /api/queue/jobs, /api/emails), WebSocket (/ws?userId=...), СУБД SQLite."),
+        ("5. Тестирование и состав документации", "Автотесты (node --test), протокол тестирования, отчёт об отладке, UML-диаграммы (компонентов и последовательностей), пояснительная записка и презентация.")
+    ]
+    for h, text in sections:
+        doc.add_heading(h, level=1)
+        doc.add_paragraph(text)
+
+    out_path = DOCS / "Техническое_задание.docx"
+    doc.save(out_path)
+    print(f"Saved {out_path}")
+
+
 def build_pptx():
     prs = Presentation()
     prs.slide_width = PptInches(13.333)
@@ -230,4 +317,6 @@ def build_pptx():
 
 if __name__ == "__main__":
     build_docx()
+    build_test_report_docx()
+    build_tz_docx()
     build_pptx()
