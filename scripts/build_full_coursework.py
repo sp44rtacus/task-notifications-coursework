@@ -2,6 +2,7 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Pt, Mm, Inches, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.section import WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn, nsdecls
@@ -500,9 +501,33 @@ def build():
     for s in sources:
         p_text(doc, s, indent=False, size=13)
 
-    # ==================== ПРИЛОЖЕНИЯ ====================
-    doc.add_page_break()
+    # ==================== ПРИЛОЖЕНИЯ (новая секция БЕЗ рамки и штампа) ====================
+    sec_app = doc.add_section(WD_SECTION.NEW_PAGE)
+    sec_app.page_width = Mm(210)
+    sec_app.page_height = Mm(297)
+    sec_app.top_margin = Mm(20)
+    sec_app.bottom_margin = Mm(20)
+    sec_app.left_margin = Mm(25)
+    sec_app.right_margin = Mm(15)
+    sec_app.footer_distance = Mm(12)
+    sec_app.different_first_page_header_footer = True
+
+    sec_app.header.is_linked_to_previous = False
+    sec_app.first_page_header.is_linked_to_previous = False
+    sec_app.footer.is_linked_to_previous = False
+    sec_app.first_page_footer.is_linked_to_previous = False
+
+    fp_app = sec_app.footer.paragraphs[0]
+    fp_app.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    r_app_num = fp_app.add_run()
+    r_app_num.font.name = "Times New Roman"
+    r_app_num.font.size = Pt(12)
+    add_field(r_app_num, "PAGE")
+
+    for _ in range(7):
+        doc.add_paragraph("")
     h1(doc, "ПРИЛОЖЕНИЯ")
+    doc.add_page_break()
 
     h2(doc, "ПРИЛОЖЕНИЕ А. Руководство пользователя (оператора) «TaskFlow Notify»")
     p_text(doc, "1. Назначение: веб-приложение предназначено для ведения задач команды и получения уведомлений в реальном времени (In-App), по электронной почте (Email) и в браузере (Web Push).")
