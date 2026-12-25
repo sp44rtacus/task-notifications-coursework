@@ -38,6 +38,9 @@ function createDatabase(dbPath = path.join(__dirname, '..', '..', 'taskflow.db')
       inApp INTEGER NOT NULL DEFAULT 1,
       email INTEGER NOT NULL DEFAULT 1,
       push INTEGER NOT NULL DEFAULT 1,
+      onAssign INTEGER NOT NULL DEFAULT 1,
+      onStatus INTEGER NOT NULL DEFAULT 1,
+      onDeadline INTEGER NOT NULL DEFAULT 1,
       emailAddress TEXT NOT NULL,
       updatedAt TEXT NOT NULL
     );
@@ -91,8 +94,18 @@ function createDatabase(dbPath = path.join(__dirname, '..', '..', 'taskflow.db')
     );
   `);
 
+  migrateSchema(db);
   seedInitialData(db);
   return db;
+}
+
+function migrateSchema(db) {
+  const cols = db.prepare('PRAGMA table_info(notification_preferences)').all().map((c) => c.name);
+  for (const col of ['onAssign', 'onStatus', 'onDeadline']) {
+    if (!cols.includes(col)) {
+      db.exec(`ALTER TABLE notification_preferences ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1;`);
+    }
+  }
 }
 
 function seedInitialData(db) {

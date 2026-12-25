@@ -1,10 +1,38 @@
+const VALID_STATUSES = new Set(['todo', 'in_progress', 'done']);
+const VALID_PRIORITIES = new Set(['low', 'medium', 'high']);
+
+function validateDueDate(dueDate) {
+  if (dueDate === null || dueDate === undefined || dueDate === '') return null;
+  const parsed = new Date(dueDate);
+  if (Number.isNaN(parsed.getTime())) {
+    const err = new Error('Некорректный формат даты дедлайна');
+    err.status = 400;
+    throw err;
+  }
+  const year = parsed.getUTCFullYear();
+  if (year < 2020 || year > 2099) {
+    const err = new Error('Год дедлайна должен быть в диапазоне от 2020 до 2099');
+    err.status = 400;
+    throw err;
+  }
+  return parsed.toISOString();
+}
+
+function validateEnum(value, allowedSet, fieldName) {
+  if (!allowedSet.has(value)) {
+    const err = new Error(`Недопустимое значение для поля ${fieldName}: ${value}`);
+    err.status = 400;
+    throw err;
+  }
+}
+
 class TaskService {
   constructor(db, eventBus) {
     this.db = db;
     this.eventBus = eventBus;
   }
 
-  listTasks({ status, assigneeId } = {}) {
+  listTasks({ status, assigneeId, search } = {}) {
     let sql = `
       SELECT t.*,
              u1.name AS assigneeName, u1.avatarColor AS assigneeColor,
@@ -23,6 +51,11 @@ class TaskService {
     if (assigneeId) {
       sql += ' AND t.assigneeId = ?';
       params.push(Number(assigneeId));
+    }
+    if (search && String(search).trim()) {
+      sql += ' AND (LOWER(t.title) LIKE ? OR LOWER(t.description) LIKE ?)';
+      const q = `%${String(search).trim().toLowerCase()}%`;
+      params.push(q, q);
     }
 
     sql += ' ORDER BY t.id DESC';
@@ -49,6 +82,8 @@ class TaskService {
       err.status = 400;
       throw err;
     }
+    validateEnum(priority, VALID_PRIORITIES, 'priority');
+    const normalizedDueDate = validateDueDate(dueDate);
 
     const now = new Date().toISOString();
     const res = this.db
@@ -62,7 +97,7 @@ class TaskService {
         priority,
         assigneeId ? Number(assigneeId) : null,
         creatorId ? Number(creatorId) : 1,
-        dueDate || null,
+        normalizedDueDate,
         now,
         now
       );
@@ -78,22 +113,34 @@ class TaskService {
     if (!existing) return null;
 
     const title = updates.title !== undefined ? String(updates.title).trim() : existing.title;
+    if (!title) {
+      const err = new Error('Заголовок задачи не может быть пустым');
+      err.status = 400;
+      throw err;
+    }
     const description = updates.description !== undefined ? String(updates.description).trim() : existing.description;
     const status = updates.status !== undefined ? updates.status : existing.status;
+    validateEnum(status, VALID_STATUSES, 'status');
+
     const priority = updates.priority !== undefined ? updates.priority : existing.priority;
+    validateEnum(priority, VALID_PRIORITIES, 'priority');
+
     const assigneeId = updates.assigneeId !== undefined
       ? (updates.assigneeId ? Number(updates.assigneeId) : null)
       : existing.assigneeId;
-    const dueDate = updates.dueDate !== undefined ? updates.dueDate : existing.dueDate;
+
+    const dueDate = updates.dueDate !== undefined ? validateDueDate(updates.dueDate) : existing.dueDate;
+    const dueDateChanged = updates.dueDate !== undefined && dueDate !== existing.dueDate;
+    const deadlineNotified = dueDateChanged ? 0 : existing.deadlineNotified;
 
     const now = new Date().toISOString();
     this.db
       .prepare(
         `UPDATE tasks
-         SET title = ?, description = ?, status = ?, priority = ?, assigneeId = ?, dueDate = ?, updatedAt = ?
+         SET title = ?, description = ?, status = ?, priority = ?, assigneeId = ?, dueDate = ?, deadlineNotified = ?, updatedAt = ?
          WHERE id = ?`
       )
-      .run(title, description, status, priority, assigneeId, dueDate, now, Number(id));
+      .run(title, description, status, priority, assigneeId, dueDate, deadlineNotified, now, Number(id));
 
     const updated = this.getTaskById(id);
     const actorName = this._getUserName(updates.actorId);

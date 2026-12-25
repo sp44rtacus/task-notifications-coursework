@@ -152,6 +152,31 @@ class NotificationQueue {
     }
   }
 
+  retryJob(jobId) {
+    const job = this.db
+      .prepare('SELECT * FROM notification_jobs WHERE id = ?')
+      .get(Number(jobId));
+    if (!job) return null;
+    if (job.status !== 'failed') {
+      const err = new Error('Повторная отправка доступна только для заданий со статусом failed');
+      err.status = 400;
+      throw err;
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    this.db
+      .prepare(
+        `UPDATE notification_jobs
+         SET status = 'pending', attempts = 0, lastError = NULL, nextRunAt = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .run(nowMs, nowIso, job.id);
+
+    this._notifyQueueUpdate();
+    return this.db.prepare('SELECT * FROM notification_jobs WHERE id = ?').get(job.id);
+  }
+
   _notifyQueueUpdate() {
     if (this.wsGateway) {
       this.wsGateway.broadcast('queue:updated', { timestamp: new Date().toISOString() });

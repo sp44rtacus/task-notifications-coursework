@@ -71,6 +71,10 @@ class NotificationService {
     const prefs = this.getPreferences(userId);
     if (!prefs) return;
 
+    if ((eventType === 'task.created' || eventType === 'task.assigned') && !prefs.onAssign) return;
+    if (eventType === 'task.status_changed' && !prefs.onStatus) return;
+    if (eventType === 'task.deadline_soon' && !prefs.onDeadline) return;
+
     const payload = {
       title,
       message,
@@ -94,22 +98,35 @@ class NotificationService {
       .get(Number(userId));
   }
 
-  updatePreferences(userId, { inApp, email, push, emailAddress }) {
+  updatePreferences(userId, { inApp, email, push, onAssign, onStatus, onDeadline, emailAddress }) {
     const existing = this.getPreferences(userId);
     if (!existing) return null;
+
+    let nextEmail = existing.emailAddress;
+    if (emailAddress !== undefined) {
+      nextEmail = String(emailAddress).trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        const err = new Error('Некорректный формат Email-адреса');
+        err.status = 400;
+        throw err;
+      }
+    }
 
     const now = new Date().toISOString();
     this.db
       .prepare(
         `UPDATE notification_preferences
-         SET inApp = ?, email = ?, push = ?, emailAddress = ?, updatedAt = ?
+         SET inApp = ?, email = ?, push = ?, onAssign = ?, onStatus = ?, onDeadline = ?, emailAddress = ?, updatedAt = ?
          WHERE userId = ?`
       )
       .run(
         inApp !== undefined ? (inApp ? 1 : 0) : existing.inApp,
         email !== undefined ? (email ? 1 : 0) : existing.email,
         push !== undefined ? (push ? 1 : 0) : existing.push,
-        emailAddress !== undefined ? String(emailAddress).trim() : existing.emailAddress,
+        onAssign !== undefined ? (onAssign ? 1 : 0) : existing.onAssign,
+        onStatus !== undefined ? (onStatus ? 1 : 0) : existing.onStatus,
+        onDeadline !== undefined ? (onDeadline ? 1 : 0) : existing.onDeadline,
+        nextEmail,
         now,
         Number(userId)
       );

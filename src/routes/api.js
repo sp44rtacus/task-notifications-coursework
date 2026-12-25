@@ -1,6 +1,6 @@
 const express = require('express');
 
-function createApiRouter({ db, taskService, notificationService, wsGateway }) {
+function createApiRouter({ db, taskService, notificationService, queue, wsGateway }) {
   const router = express.Router();
 
   router.get('/health', (_req, res) => {
@@ -17,7 +17,8 @@ function createApiRouter({ db, taskService, notificationService, wsGateway }) {
   router.get('/tasks', (req, res) => {
     const tasks = taskService.listTasks({
       status: req.query.status || undefined,
-      assigneeId: req.query.assigneeId || undefined
+      assigneeId: req.query.assigneeId || undefined,
+      search: req.query.search || undefined
     });
     res.json(tasks);
   });
@@ -103,12 +104,16 @@ function createApiRouter({ db, taskService, notificationService, wsGateway }) {
     res.json(prefs);
   });
 
-  router.put('/preferences/:userId', (req, res) => {
-    const updated = notificationService.updatePreferences(req.params.userId, req.body || {});
-    if (!updated) {
-      return res.status(404).json({ error: 'Настройки пользователя не найдены' });
+  router.put('/preferences/:userId', (req, res, next) => {
+    try {
+      const updated = notificationService.updatePreferences(req.params.userId, req.body || {});
+      if (!updated) {
+        return res.status(404).json({ error: 'Настройки пользователя не найдены' });
+      }
+      res.json(updated);
+    } catch (err) {
+      next(err);
     }
-    res.json(updated);
   });
 
   // Push Subscriptions
@@ -130,9 +135,21 @@ function createApiRouter({ db, taskService, notificationService, wsGateway }) {
   // Queue Monitor & Email Outbox (для демонстрации и отладки)
   router.get('/queue/jobs', (_req, res) => {
     const jobs = db
-      .prepare('SELECT * FROM notification_jobs ORDER BY id DESC LIMIT 50')
+      .prepare('SELECT * FROM notification_jobs ORDER BY id DESC LIMIT 100')
       .all();
     res.json(jobs);
+  });
+
+  router.post('/queue/jobs/:id/retry', (req, res, next) => {
+    try {
+      const job = queue.retryJob(req.params.id);
+      if (!job) {
+        return res.status(404).json({ error: 'Задание не найдено' });
+      }
+      res.json(job);
+    } catch (err) {
+      next(err);
+    }
   });
 
   router.get('/emails', (_req, res) => {

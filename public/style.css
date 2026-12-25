@@ -421,3 +421,45 @@ th { color: var(--muted); font-weight: 600; }
   from { transform: translateY(12px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+
+.toast.error {
+  background: #991b1b;
+  border: 1px solid #ef4444;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.metric-card {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.metric-card strong { display: block; font-size: 18px; }
+.metric-card span { font-size: 11px; color: var(--muted); }
+
+.deadline-overdue { background: #fee2e2; color: #b91c1c; }
+.deadline-soon { background: #fef3c7; color: #b45309; }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: grid;
+  place-items: center;
+  z-index: 300;
+  padding: 16px;
+}
+
+.modal {
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+}

@@ -78,7 +78,7 @@
             </div>
             <label>
               Срок выполнения (дедлайн)
-              <input type="datetime-local" id="taskDueDate" />
+              <input type="datetime-local" id="taskDueDate" min="2020-01-01T00:00" max="2099-12-31T23:59" />
             </label>
             <button type="submit" class="btn-primary">Создать задачу</button>
           </form>
@@ -94,6 +94,7 @@
           <div class="board-toolbar">
             <h2>Задачи команды</h2>
             <div class="filters">
+              <input type="search" id="filterSearch" placeholder="Поиск задачи..." />
               <select id="filterStatus">
                 <option value="">Все статусы</option>
                 <option value="todo">К выполнению</option>
@@ -129,6 +130,20 @@
               <input type="checkbox" id="prefPush" />
               <span>Web Push уведомления (Браузер)</span>
             </label>
+            <hr class="divider" />
+            <strong style="font-size:13px;">Типы событий:</strong>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefOnAssign" />
+              <span>Создание и назначение задач</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefOnStatus" />
+              <span>Изменение статуса задачи</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefOnDeadline" />
+              <span>Напоминания о дедлайне</span>
+            </label>
             <label>
               Email-адрес для доставки
               <input type="email" id="prefEmailAddress" required />
@@ -144,8 +159,12 @@
         <div class="card">
           <div class="card-header">
             <h2>Очередь сообщений (notification_jobs)</h2>
-            <button id="refreshMonitorBtn" class="btn-secondary btn-sm">Обновить</button>
+            <div class="row-actions">
+              <button id="exportCsvBtn" class="btn-secondary btn-sm">Экспорт CSV</button>
+              <button id="refreshMonitorBtn" class="btn-secondary btn-sm">Обновить</button>
+            </div>
           </div>
+          <div id="queueMetrics" class="metrics-grid"></div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -156,6 +175,7 @@
                   <th>Статус</th>
                   <th>Попытки</th>
                   <th>Ошибка</th>
+                  <th>Действие</th>
                 </tr>
               </thead>
               <tbody id="jobsTableBody"></tbody>
@@ -170,6 +190,49 @@
       </div>
     </section>
   </main>
+
+  <!-- Модальное окно редактирования задачи -->
+  <div id="editTaskModal" class="modal-backdrop hidden">
+    <div class="modal card">
+      <div class="card-header">
+        <h2>Редактировать задачу <span id="editTaskIdLabel"></span></h2>
+        <button id="closeEditModalBtn" class="btn-secondary btn-sm" type="button">✕</button>
+      </div>
+      <form id="editTaskForm" class="prefs-form">
+        <input type="hidden" id="editTaskId" />
+        <label>
+          Заголовок *
+          <input type="text" id="editTaskTitle" required />
+        </label>
+        <label>
+          Описание
+          <textarea id="editTaskDesc" rows="3"></textarea>
+        </label>
+        <div class="row-2">
+          <label>
+            Приоритет
+            <select id="editTaskPriority">
+              <option value="low">Низкий</option>
+              <option value="medium">Средний</option>
+              <option value="high">Высокий</option>
+            </select>
+          </label>
+          <label>
+            Исполнитель
+            <select id="editTaskAssignee"></select>
+          </label>
+        </div>
+        <label>
+          Срок выполнения (дедлайн)
+          <input type="datetime-local" id="editTaskDueDate" min="2020-01-01T00:00" max="2099-12-31T23:59" />
+        </label>
+        <div class="row-actions">
+          <button type="submit" class="btn-primary">Сохранить изменения</button>
+          <button type="button" id="cancelEditModalBtn" class="btn-secondary">Отмена</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div id="toastContainer" class="toast-container"></div>
 

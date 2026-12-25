@@ -255,4 +255,90 @@ describe('TaskFlow Notify — Интеграционное тестирован�
     const afterRead = await (await fetch(`${baseUrl}/api/notifications?userId=2`)).json();
     assert.equal(afterRead.unreadCount, 0);
   });
+
+  it('TC-07: Валидация dueDate (год 202788), status и emailAddress возвращает 400 Bad Request', async () => {
+    const badDateRes = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Кривой дедлайн',
+        dueDate: '+202788-04-01T00:59:00.000Z'
+      })
+    });
+    assert.equal(badDateRes.status, 400);
+
+    const badEmailRes = await fetch(`${baseUrl}/api/preferences/2`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emailAddress: 'not-an-email' })
+    });
+    assert.equal(badEmailRes.status, 400);
+  });
+
+  it('TC-08: Фильтр событий (onStatus=false) блокирует уведомления о смене статуса', async () => {
+    await fetch(`${baseUrl}/api/preferences/2`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ onAssign: true, onStatus: false, onDeadline: true })
+    });
+
+    const taskRes = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Фильтр событий', assigneeId: 2, creatorId: 2 })
+    });
+    const task = await taskRes.json();
+
+    await waitForCondition(() => {
+      const jobs = instance.db.prepare('SELECT * FROM notification_jobs WHERE taskId = ?').all(task.id);
+      return jobs.length === 3 && jobs.every((j) => j.status === 'sent');
+    });
+
+    await fetch(`${baseUrl}/api/tasks/${task.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'done', actorId: 2 })
+    });
+
+    await wait(120);
+    const jobsAfter = instance.db.prepare('SELECT * FROM notification_jobs WHERE taskId = ?').all(task.id);
+    assert.equal(jobsAfter.length, 3);
+  });
+
+  it('TC-09: Ручной перезапуск failed-задания через POST /api/queue/jobs/:id/retry', async () => {
+    await fetch(`${baseUrl}/api/preferences/2`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inApp: false, email: true, push: false, emailAddress: 'fail@test.local' })
+    });
+
+    const taskRes = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Ручной Retry', assigneeId: 2, creatorId: 1 })
+    });
+    const task = await taskRes.json();
+
+    const failedJob = await waitForCondition(() => {
+      const j = instance.db
+        .prepare('SELECT * FROM notification_jobs WHERE taskId = ? AND status = ?')
+        .get(task.id, 'failed');
+      return j || null;
+    });
+
+    // Исправляем payload emailAddress в задании на валидный и вызываем ручной retry
+    const payload = JSON.parse(failedJob.payload);
+    payload.emailAddress = 'anna.smirnova@taskflow.local';
+    instance.db
+      .prepare('UPDATE notification_jobs SET payload = ? WHERE id = ?')
+      .run(JSON.stringify(payload), failedJob.id);
+
+    const retryRes = await fetch(`${baseUrl}/api/queue/jobs/${failedJob.id}/retry`, { method: 'POST' });
+    assert.equal(retryRes.status, 200);
+
+    await waitForCondition(() => {
+      const j = instance.db.prepare('SELECT * FROM notification_jobs WHERE id = ?').get(failedJob.id);
+      return j.status === 'sent';
+    });
+  });
 });

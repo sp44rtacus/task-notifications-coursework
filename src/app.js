@@ -37,7 +37,7 @@ function createApp(options = {}) {
   app.use(express.json());
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
-  app.use('/api', createApiRouter({ db, taskService, notificationService, wsGateway }));
+  app.use('/api', createApiRouter({ db, taskService, notificationService, queue, wsGateway }));
 
   app.use((err, _req, res, _next) => {
     const status = err.status || 500;
@@ -47,6 +47,17 @@ function createApp(options = {}) {
   const server = http.createServer(app);
   wsGateway.attach(server);
   queue.start();
+
+  const deadlineTimer = setInterval(() => {
+    try {
+      taskService.checkDeadlines(24);
+    } catch (err) {
+      console.error('[DeadlineScheduler] Error:', err);
+    }
+  }, options.deadlineCheckIntervalMs || 60000);
+  if (typeof deadlineTimer.unref === 'function') {
+    deadlineTimer.unref();
+  }
 
   return {
     app,
@@ -58,6 +69,7 @@ function createApp(options = {}) {
     notificationService,
     taskService,
     close() {
+      clearInterval(deadlineTimer);
       queue.stop();
       wsGateway.close();
       server.close();
